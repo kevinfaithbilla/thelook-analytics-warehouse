@@ -1,0 +1,30 @@
+# dbt
+target/
+dbt_packages/
+logs/
+.user.yml
+profiles/.user.yml
+
+# Local profiles and anything that could hold credentials.
+# (profiles/profiles.yml is committed: it only reads environment variables.)
+/profiles.yml
+.dbt/
+*.json.key
+*-key.json
+*_key.json
+*service-account*.json
+*service_account*.json
+credentials*.json
+keys/
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build outputs
+site/

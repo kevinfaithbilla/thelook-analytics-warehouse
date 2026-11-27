@@ -1,0 +1,119 @@
+version: 2
+
+models:
+  - name: mart_customer_lifetime_value
+    description: >
+      Historical customer lifetime value: one row per purchasing customer
+      with lifetime net revenue, net margin, AOV, tenure and CLV quartile.
+    columns:
+      - name: customer_key
+        description: FK to dim_customers.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: order_count
+        description: Valid (non-cancelled) orders.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+      - name: lifetime_net_revenue
+        description: Net revenue across all valid orders.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: clv_tier
+        description: Quartile by lifetime net margin.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Top 25%', 'Upper-mid 25%', 'Lower-mid 25%', 'Bottom 25%']
+
+  - name: mart_customer_rfm
+    description: RFM scores and named segment per purchasing customer.
+    columns:
+      - name: customer_key
+        description: FK to dim_customers.
+        data_tests: [unique, not_null]
+      - name: r_score
+        description: Recency score 1-5 (5 = most recent).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: f_score
+        description: Frequency score 1-5 from fixed order-count bands.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: m_score
+        description: Monetary score 1-5 (5 = highest net revenue).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: rfm_segment
+        description: Named segment from the rfm_segment macro.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - Champions
+                  - Loyal
+                  - New / Promising
+                  - Potential Loyalist
+                  - Cannot Lose Them
+                  - At Risk
+                  - Hibernating
+                  - Lost
+
+  - name: mart_cohort_retention
+    description: Dense monthly cohort retention grid.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [cohort_month, months_since_first_order]
+    columns:
+      - name: retention_rate
+        description: active_customers / cohort_size.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+unit_tests:
+  - name: test_rfm_scores_and_segments
+    description: >
+      Fixed frequency bands, recency ranking (most recent = 5) and the
+      segment mapping for clear-cut customers.
+    model: mart_customer_rfm
+    overrides:
+      vars:
+        as_of_date: "2024-12-31"
+    given:
+      - input: ref('int_customers__order_history')
+        rows:
+          - {customer_id: 1, last_order_at: "2024-12-30 00:00:00", order_count: 6, lifetime_net_revenue: 900}
+          - {customer_id: 2, last_order_at: "2024-12-20 00:00:00", order_count: 5, lifetime_net_revenue: 800}
+          - {customer_id: 3, last_order_at: "2024-06-01 00:00:00", order_count: 3, lifetime_net_revenue: 300}
+          - {customer_id: 4, last_order_at: "2023-01-01 00:00:00", order_count: 1, lifetime_net_revenue: 50}
+          - {customer_id: 5, last_order_at: "2022-01-01 00:00:00", order_count: 1, lifetime_net_revenue: 20}
+    expect:
+      rows:
+        - {customer_id: 1, recency_days: 1, r_score: 5, f_score: 5, rfm_segment: "Champions"}
+        - {customer_id: 2, recency_days: 11, r_score: 4, f_score: 5, rfm_segment: "Champions"}
+        - {customer_id: 3, recency_days: 213, r_score: 3, f_score: 3, rfm_segment: "Loyal"}
+        - {customer_id: 4, recency_days: 730, r_score: 2, f_score: 1, rfm_segment: "Hibernating"}
+        - {customer_id: 5, recency_days: 1095, r_score: 1, f_score: 1, rfm_segment: "Lost"}

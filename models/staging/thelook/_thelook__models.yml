@@ -1,0 +1,119 @@
+version: 2
+
+models:
+  - name: stg_thelook__orders
+    description: Orders, renamed and typed. One row per order.
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: FK to stg_thelook__users.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_thelook__users')
+                field: customer_id
+      - name: order_status
+        description: Processing, Shipped, Complete, Cancelled or Returned.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Processing', 'Shipped', 'Complete', 'Cancelled', 'Returned']
+      - name: created_at
+        description: When the order was placed.
+        data_tests: [not_null]
+      - name: item_count_reported
+        description: Item count stored on the order header (reconciled against order_items in tests).
+
+  - name: stg_thelook__order_items
+    description: Order line items. One row per item sold.
+    columns:
+      - name: order_item_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: FK to stg_thelook__orders.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_thelook__orders')
+                field: order_id
+      - name: product_id
+        description: FK to stg_thelook__products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_thelook__products')
+                field: product_id
+      - name: item_status
+        description: Status of this line item.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Processing', 'Shipped', 'Complete', 'Cancelled', 'Returned']
+      - name: sale_price
+        description: Price paid, NUMERIC rounded to cents.
+        data_tests: [not_null]
+
+  - name: stg_thelook__products
+    description: Product catalogue.
+    columns:
+      - name: product_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: distribution_center_id
+        description: FK to stg_thelook__distribution_centers.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_thelook__distribution_centers')
+                field: distribution_center_id
+      - name: retail_price
+        description: List price.
+      - name: unit_cost
+        description: Catalogue cost per unit.
+
+  - name: stg_thelook__users
+    description: Customers, without names, emails or street addresses.
+    columns:
+      - name: customer_id
+        description: Primary key (source users.id).
+        data_tests: [unique, not_null]
+      - name: acquisition_channel
+        description: Traffic source the customer signed up from.
+      - name: signed_up_at
+        description: Account creation time.
+
+  - name: stg_thelook__events
+    description: Website events. customer_id is null for anonymous visitors.
+    columns:
+      - name: event_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: session_id
+        description: Browser session identifier.
+        data_tests: [not_null]
+      - name: event_type
+        description: home, department, product, cart, purchase or cancel.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['home', 'department', 'product', 'cart', 'purchase', 'cancel']
+
+  - name: stg_thelook__inventory_items
+    description: Physical stock units with their actual unit cost.
+    columns:
+      - name: inventory_item_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+
+  - name: stg_thelook__distribution_centers
+    description: Distribution centres.
+    columns:
+      - name: distribution_center_id
+        description: Primary key.
+        data_tests: [unique, not_null]

@@ -1,0 +1,74 @@
+version: 2
+
+models:
+  - name: int_order_items__enriched
+    description: >
+      Order items with actual unit cost, product attributes and the
+      gross/net revenue rules used by every downstream model.
+    columns:
+      - name: order_item_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: unit_cost
+        description: Cost of the inventory unit sold (catalogue cost as fallback).
+        data_tests: [not_null]
+      - name: net_sale_amount
+        description: Sale price, or 0 if the item was cancelled or returned.
+      - name: last_changed_at
+        description: Latest timestamp on the row, capped at now. Drives incremental loads.
+
+  - name: int_orders__summarized
+    description: Orders with totals summed from their items. One row per order.
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: is_valid_order
+        description: False for cancelled orders.
+
+  - name: int_customers__order_history
+    description: One row per customer with at least one non-cancelled order.
+    columns:
+      - name: customer_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: cohort_month
+        description: Month of the customer's first valid order.
+        data_tests: [not_null]
+
+  - name: int_web_sessions
+    description: One row per web session, with funnel flags.
+    columns:
+      - name: session_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: funnel_step
+        description: Furthest funnel step reached (1 visit, 2 product, 3 cart, 4 purchase).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+                quote: false
+
+unit_tests:
+  - name: test_int_order_items_revenue_rules
+    description: Cancelled items earn nothing; returned items count as gross but not net; cost falls back to catalogue cost.
+    model: int_order_items__enriched
+    given:
+      - input: ref('stg_thelook__order_items')
+        rows:
+          - {order_item_id: 1, order_id: 10, product_id: 100, inventory_item_id: 1000, item_status: "Complete", sale_price: 50.00, created_at: "2024-01-01 10:00:00"}
+          - {order_item_id: 2, order_id: 10, product_id: 100, inventory_item_id: 1001, item_status: "Returned", sale_price: 40.00, created_at: "2024-01-01 10:00:00", returned_at: "2024-01-05 10:00:00"}
+          - {order_item_id: 3, order_id: 11, product_id: 100, inventory_item_id: 9999, item_status: "Cancelled", sale_price: 30.00, created_at: "2024-01-02 10:00:00"}
+      - input: ref('stg_thelook__inventory_items')
+        rows:
+          - {inventory_item_id: 1000, unit_cost: 20.00}
+          - {inventory_item_id: 1001, unit_cost: 18.00}
+      - input: ref('stg_thelook__products')
+        rows:
+          - {product_id: 100, unit_cost: 15.00, distribution_center_id: 1}
+    expect:
+      rows:
+        - {order_item_id: 1, unit_cost: 20.00, gross_sale_amount: 50.00, net_sale_amount: 50.00, net_cost_amount: 20.00, net_margin_amount: 30.00, is_returned: false, is_cancelled: false}
+        - {order_item_id: 2, unit_cost: 18.00, gross_sale_amount: 40.00, net_sale_amount: 0, net_cost_amount: 0, net_margin_amount: 0, is_returned: true, is_cancelled: false}
+        - {order_item_id: 3, unit_cost: 15.00, gross_sale_amount: 0, net_sale_amount: 0, net_cost_amount: 0, net_margin_amount: 0, is_returned: false, is_cancelled: true}

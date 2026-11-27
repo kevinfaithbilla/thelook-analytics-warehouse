@@ -1,0 +1,80 @@
+name: thelook_warehouse
+version: "1.0.0"
+config-version: 2
+require-dbt-version: [">=1.10.0", "<2.0.0"]
+
+profile: thelook_warehouse
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+vars:
+  # ---------------------------------------------------------------------
+  # BILLING-ONLY FEATURES. Keep both false on the BigQuery sandbox.
+  # ---------------------------------------------------------------------
+  # true  -> fct_order_items and fct_web_events become incremental models
+  #          (BigQuery MERGE). The sandbox rejects all DML, so this only
+  #          works once billing is enabled on the project.
+  use_incremental: false
+
+  # true  -> large facts are partitioned by date. Sandbox datasets apply a
+  #          60-day default *partition* expiration, measured from each
+  #          partition's date, so partitioning 2019+ history there would
+  #          delete everything older than ~2 months. Clustering is used
+  #          instead and is always on.
+  enable_partitioning: false
+
+  # ---------------------------------------------------------------------
+  # Analysis settings
+  # ---------------------------------------------------------------------
+  # Date used as "today" for recency / tenure metrics. Null means "use the
+  # latest order date in the data", which keeps results reproducible even
+  # though theLook keeps generating new rows.
+  as_of_date: null
+
+  # Rows of web events kept when use_incremental is true and the model runs
+  # incrementally: how many days back to reprocess for late-arriving data.
+  incremental_lookback_days: 3
+
+models:
+  thelook_warehouse:
+    staging:
+      +materialized: view
+      +schema: staging
+      +docs:
+        node_color: "#7f8c8d"
+    intermediate:
+      # Tables, not views: each intermediate model is read by several marts,
+      # so materializing it means the public source is scanned once per run.
+      +materialized: table
+      +schema: intermediate
+      +docs:
+        node_color: "#2980b9"
+    marts:
+      +materialized: table
+      core:
+        +schema: core
+        +docs:
+          node_color: "#27ae60"
+      customers:
+        +schema: analytics
+        +docs:
+          node_color: "#8e44ad"
+      marketing:
+        +schema: analytics
+        +docs:
+          node_color: "#8e44ad"
+      product:
+        +schema: analytics
+        +docs:
+          node_color: "#8e44ad"
+
+data_tests:
+  thelook_warehouse:
+    +severity: error

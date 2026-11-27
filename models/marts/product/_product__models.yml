@@ -1,0 +1,57 @@
+version: 2
+
+models:
+  - name: mart_product_performance
+    description: Lifetime sales, margin and return rate per product.
+    columns:
+      - name: product_key
+        description: FK to dim_products.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_key
+      - name: return_rate
+        description: Returned units / units sold.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: mart_category_performance_monthly
+    description: Monthly units, revenue, margin and return rate per department and category.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_month, department, category]
+    columns:
+      - name: return_rate
+        description: Returned units / units sold.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+exposures:
+  - name: ecommerce_dashboard
+    label: theLook E-commerce Dashboard (Looker Studio)
+    type: dashboard
+    maturity: medium
+    url: https://lookerstudio.google.com/   # replace with your report link
+    description: >
+      Executive overview, customer segments and retention, conversion
+      funnel, and product/category performance.
+    depends_on:
+      - ref('fct_orders')
+      - ref('mart_customer_lifetime_value')
+      - ref('mart_customer_rfm')
+      - ref('mart_cohort_retention')
+      - ref('mart_conversion_funnel')
+      - ref('mart_product_performance')
+      - ref('mart_category_performance_monthly')
+    owner:
+      name: Kevin Billa

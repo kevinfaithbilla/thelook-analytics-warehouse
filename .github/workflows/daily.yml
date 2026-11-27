@@ -1,0 +1,82 @@
+name: Daily production build
+
+# Every day: freshness check, full dbt build into the prod datasets
+# (thelook_*), every test, then the dbt docs site is published to
+# GitHub Pages. Daily full rebuilds also keep the sandbox's 60-day table
+# expiration from ever being reached.
+
+on:
+  schedule:
+    - cron: "23 10 * * *"   # 10:23 UTC daily (5:23 AM New York in winter)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: prod
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  DBT_PROFILES_DIR: profiles
+  DBT_TARGET: prod
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dbt
+        run: pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: Source freshness (warn only)
+        run: dbt source freshness --target prod
+        continue-on-error: true
+
+      - name: dbt build (models + all tests)
+        run: dbt build --target prod
+
+      - name: Record run results
+        if: always()
+        run: python scripts/collect_results.py >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Generate docs site
+        run: |
+          dbt docs generate --target prod --static
+          mkdir -p site
+          cp target/static_index.html site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy-docs:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

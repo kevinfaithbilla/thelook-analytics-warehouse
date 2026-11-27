@@ -1,0 +1,69 @@
+version: 2
+
+sources:
+  - name: thelook
+    description: >
+      theLook eCommerce: a **synthetic** online clothing store published by
+      Google as a BigQuery public dataset. Customers, orders, products and
+      web events are generated, not real, and new rows keep being added.
+      Read only; nothing is copied until the staging layer is queried.
+    database: bigquery-public-data
+    schema: thelook_ecommerce
+    config:
+      freshness:
+        # Google regenerates this data on its own schedule. Staleness is a
+        # warning to investigate, never a reason to fail the build.
+        warn_after: {count: 3, period: day}
+    tables:
+      - name: orders
+        description: One row per customer order.
+        config:
+          loaded_at_field: created_at
+        columns:
+          - name: order_id
+            data_tests: [unique, not_null]
+
+      - name: order_items
+        description: One row per item within an order.
+        config:
+          loaded_at_field: created_at
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+
+      - name: products
+        description: Product catalogue.
+        config:
+          freshness: null      # reference data, not appended daily
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+
+      - name: users
+        description: Registered customers.
+        config:
+          loaded_at_field: created_at
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+
+      - name: events
+        description: Website clickstream events (page views, cart adds, purchases).
+        config:
+          loaded_at_field: created_at
+        columns:
+          - name: id
+            data_tests: [unique, not_null]
+
+      - name: inventory_items
+        description: One row per physical stock unit; sold_at is set when it sells.
+        config:
+          loaded_at_field: created_at
+
+      - name: distribution_centers
+        description: Warehouses that ship orders.
+        config:
+          freshness: null
+        columns:
+          - name: id
+            data_tests: [unique, not_null]

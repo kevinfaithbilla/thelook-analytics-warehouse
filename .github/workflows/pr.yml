@@ -1,0 +1,90 @@
+name: PR checks
+
+# On every pull request:
+#   1. sqlfluff lints every model and test
+#   2. dbt builds the whole project into a dev dataset for this PR
+#      (dbt_pr_<number>_*) and runs every test, then drops the datasets.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.number }}
+  cancel-in-progress: true
+
+env:
+  GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  DBT_DATASET: dbt_pr_${{ github.event.number }}
+  DBT_PROFILES_DIR: profiles
+  DBT_TARGET: ci
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dbt + sqlfluff
+        run: pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: Lint SQL
+        # The dbt templater renders Jinja first, so lint runs on real SQL.
+        run: sqlfluff lint models tests analyses --templater dbt --format github-annotation-native
+
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dbt
+        run: pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up gcloud / bq
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Install dbt packages
+        run: dbt deps
+
+      - name: dbt build (models + all tests) into the PR dataset
+        run: dbt build --target ci
+
+      - name: Summarise results
+        if: always()
+        run: python scripts/collect_results.py --no-table-stats >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Drop the PR datasets
+        if: always()
+        run: |
+          for suffix in staging intermediate core analytics; do
+            bq rm -r -f --dataset "${GCP_PROJECT_ID}:${DBT_DATASET}_${suffix}" || true
+          done

@@ -1,0 +1,173 @@
+version: 2
+
+models:
+  - name: dim_date
+    description: Calendar dimension, 2018-01-01 to 2030-12-31.
+    columns:
+      - name: date_key
+        description: Primary key (DATE).
+        data_tests: [unique, not_null]
+
+  - name: dim_customers
+    description: One row per registered customer, with first/last order dates and cohort month.
+    columns:
+      - name: customer_key
+        description: Surrogate key (hash of customer_id).
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Natural key from the source system.
+        data_tests: [unique, not_null]
+      - name: age_band
+        description: Age bucket.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Under 18', '18-24', '25-34', '35-44', '45-54', '55-64', '65+']
+      - name: acquisition_channel
+        description: Channel the customer signed up from.
+      - name: is_purchaser
+        description: True if the customer has at least one non-cancelled order.
+        data_tests: [not_null]
+
+  - name: dim_products
+    description: One row per product.
+    columns:
+      - name: product_key
+        description: Surrogate key (hash of product_id).
+        data_tests: [unique, not_null]
+      - name: product_id
+        description: Natural key.
+        data_tests: [unique, not_null]
+      - name: distribution_center_key
+        description: FK to dim_distribution_centers.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_distribution_centers')
+                field: distribution_center_key
+
+  - name: dim_distribution_centers
+    description: One row per distribution centre.
+    columns:
+      - name: distribution_center_key
+        description: Surrogate key.
+        data_tests: [unique, not_null]
+
+  - name: fct_orders
+    description: Order fact. One row per order; totals summed from its items.
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: FK to dim_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: order_date_key
+        description: FK to dim_date.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: order_status
+        description: Current order status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Processing', 'Shipped', 'Complete', 'Cancelled', 'Returned']
+      - name: order_total
+        description: Sum of every item's sale price (before cancellations and returns).
+      - name: net_revenue
+        description: Revenue after removing cancelled and returned items.
+      - name: net_margin
+        description: Net revenue minus the cost of the items kept.
+
+  - name: fct_order_items
+    description: Order line fact. One row per item sold. Incremental when billing is enabled.
+    columns:
+      - name: order_item_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: FK to fct_orders.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: customer_key
+        description: FK to dim_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: product_key
+        description: FK to dim_products.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_key
+      - name: distribution_center_key
+        description: FK to dim_distribution_centers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_distribution_centers')
+                field: distribution_center_key
+      - name: order_date_key
+        description: FK to dim_date.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: item_status
+        description: Line item status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Processing', 'Shipped', 'Complete', 'Cancelled', 'Returned']
+      - name: sale_price
+        description: Price paid for the item.
+        data_tests: [not_null]
+
+  - name: fct_web_events
+    description: Web event fact. One row per clickstream event. Incremental when billing is enabled.
+    columns:
+      - name: event_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_key
+        description: FK to dim_customers; null for anonymous visitors.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_key
+      - name: event_date_key
+        description: FK to dim_date.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: event_type
+        description: home, department, product, cart, purchase or cancel.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['home', 'department', 'product', 'cart', 'purchase', 'cancel']

@@ -1,0 +1,51 @@
+# Committed on purpose: this file contains NO secrets.
+# Every value comes from an environment variable, and credentials come
+# either from your own Google login (dev) or from a key file whose PATH
+# is in GOOGLE_APPLICATION_CREDENTIALS (ci/prod). The key itself never
+# enters the repo. Use it with:  --profiles-dir profiles  (the Makefile does).
+
+thelook_warehouse:
+  target: dev
+  outputs:
+
+    # Local development with your own Google account:
+    #   gcloud auth application-default login
+    dev:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      dataset: "{{ env_var('DBT_DATASET', 'dbt_dev') }}"
+      location: US                      # theLook lives in the US multi-region
+      threads: 8
+      job_execution_timeout_seconds: 600
+      job_retries: 1
+      priority: interactive
+      maximum_bytes_billed: 10000000000  # 10 GB hard cap per query
+
+    # Pull-request builds in GitHub Actions (service account).
+    ci:
+      type: bigquery
+      method: service-account
+      keyfile: "{{ env_var('GOOGLE_APPLICATION_CREDENTIALS', '') }}"
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      dataset: "{{ env_var('DBT_DATASET', 'dbt_ci') }}"
+      location: US
+      threads: 8
+      job_execution_timeout_seconds: 600
+      job_retries: 1
+      priority: interactive
+      maximum_bytes_billed: 10000000000
+
+    # Daily production build in GitHub Actions (service account).
+    prod:
+      type: bigquery
+      method: service-account
+      keyfile: "{{ env_var('GOOGLE_APPLICATION_CREDENTIALS', '') }}"
+      project: "{{ env_var('GCP_PROJECT_ID') }}"
+      dataset: thelook
+      location: US
+      threads: 8
+      job_execution_timeout_seconds: 900
+      job_retries: 1
+      priority: interactive
+      maximum_bytes_billed: 10000000000

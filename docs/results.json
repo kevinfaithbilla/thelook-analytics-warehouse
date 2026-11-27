@@ -1,0 +1,215 @@
+{
+  "generated_at": "2026-11-27T20:06:13.685050Z",
+  "dbt_version": "1.12.7",
+  "command": "build",
+  "target": "dev",
+  "elapsed_seconds": 46.9,
+  "nodes": {
+    "model": 24,
+    "test": 125,
+    "unit_test": 2,
+    "exposure": 1
+  },
+  "statuses": {
+    "model:success": 24,
+    "test:pass": 125,
+    "unit_test:pass": 2,
+    "exposure:no-op": 1
+  },
+  "bytes_processed": 1261683016,
+  "bytes_billed": 2455764992,
+  "tables": [
+    {
+      "model": "stg_thelook__distribution_centers",
+      "layer": "staging",
+      "relation": "thelook-wh-804332.dbt_dev_staging.stg_thelook__distribution_centers",
+      "type": "VIEW",
+      "rows": null,
+      "bytes": null
+    },
+    {
+      "model": "stg_thelook__events",
+      "layer": "staging",
+      "relation": "thelook-wh-804332.dbt_dev_staging.stg_thelook__events",
+      "type": "VIEW",
+      "rows": null,
+      "bytes": null
+    },
+    {
+      "model": "stg_thelook__inventory_items",
+      "layer": "staging",
+      "relation": "thelook-wh-804332.dbt_dev_staging.stg_thelook__inventory_items",
+      "type": "VIEW",
+      "rows": null,
+      "bytes": null
+    },
+    {
+      "model": "stg_thelook__order_items",
+      "layer": "staging",
+      "relation": "thelook-wh-804332.dbt_dev_staging.stg_thelook__order_items",
+      "type": "VIEW",
+      "rows": null,
+      "bytes": null
+    },
+    {
+      "model": "stg_thelook__orders",
+      "layer": "staging",
+      "relation": "thelook-wh-804332.dbt_dev_staging.stg_thelook__orders",
+      "type": "VIEW",
+      "rows": null,
+      "bytes": null
+    },
+    {
+      "model": "stg_thelook__products",
+      "layer": "staging",
+      "relation": "thelook-wh-804332.dbt_dev_staging.stg_thelook__products",
+      "type": "VIEW",
+      "rows": null,
+      "bytes": null
+    },
+    {
+      "model": "stg_thelook__users",
+      "layer": "staging",
+      "relation": "thelook-wh-804332.dbt_dev_staging.stg_thelook__users",
+      "type": "VIEW",
+      "rows": null,
+      "bytes": null
+    },
+    {
+      "model": "int_customers__order_history",
+      "layer": "intermediate",
+      "relation": "thelook-wh-804332.dbt_dev_intermediate.int_customers__order_history",
+      "type": "TABLE",
+      "rows": 71999,
+      "bytes": 6335912
+    },
+    {
+      "model": "int_order_items__enriched",
+      "layer": "intermediate",
+      "relation": "thelook-wh-804332.dbt_dev_intermediate.int_order_items__enriched",
+      "type": "TABLE",
+      "rows": 181856,
+      "bytes": 32923828
+    },
+    {
+      "model": "int_orders__summarized",
+      "layer": "intermediate",
+      "relation": "thelook-wh-804332.dbt_dev_intermediate.int_orders__summarized",
+      "type": "TABLE",
+      "rows": 125165,
+      "bytes": 19531342
+    },
+    {
+      "model": "int_web_sessions",
+      "layer": "intermediate",
+      "relation": "thelook-wh-804332.dbt_dev_intermediate.int_web_sessions",
+      "type": "TABLE",
+      "rows": 681856,
+      "bytes": 81423672
+    },
+    {
+      "model": "dim_customers",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_core.dim_customers",
+      "type": "TABLE",
+      "rows": 100000,
+      "bytes": 15891841
+    },
+    {
+      "model": "dim_date",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_core.dim_date",
+      "type": "TABLE",
+      "rows": 4748,
+      "bytes": 433453
+    },
+    {
+      "model": "dim_distribution_centers",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_core.dim_distribution_centers",
+      "type": "TABLE",
+      "rows": 10,
+      "bytes": 749
+    },
+    {
+      "model": "dim_products",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_core.dim_products",
+      "type": "TABLE",
+      "rows": 29120,
+      "bytes": 7198191
+    },
+    {
+      "model": "fct_order_items",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_core.fct_order_items",
+      "type": "TABLE",
+      "rows": 181856,
+      "bytes": 48563444
+    },
+    {
+      "model": "fct_orders",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_core.fct_orders",
+      "type": "TABLE",
+      "rows": 125165,
+      "bytes": 25036674
+    },
+    {
+      "model": "fct_web_events",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_core.fct_web_events",
+      "type": "TABLE",
+      "rows": 2431361,
+      "bytes": 383604648
+    },
+    {
+      "model": "mart_category_performance_monthly",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_analytics.mart_category_performance_monthly",
+      "type": "TABLE",
+      "rows": 3310,
+      "bytes": 488993
+    },
+    {
+      "model": "mart_cohort_retention",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_analytics.mart_cohort_retention",
+      "type": "TABLE",
+      "rows": 4560,
+      "bytes": 259920
+    },
+    {
+      "model": "mart_conversion_funnel",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_analytics.mart_conversion_funnel",
+      "type": "TABLE",
+      "rows": 2375,
+      "bytes": 228000
+    },
+    {
+      "model": "mart_customer_lifetime_value",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_analytics.mart_customer_lifetime_value",
+      "type": "TABLE",
+      "rows": 71999,
+      "bytes": 16250343
+    },
+    {
+      "model": "mart_customer_rfm",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_analytics.mart_customer_rfm",
+      "type": "TABLE",
+      "rows": 71999,
+      "bytes": 8984035
+    },
+    {
+      "model": "mart_product_performance",
+      "layer": "marts",
+      "relation": "thelook-wh-804332.dbt_dev_analytics.mart_product_performance",
+      "type": "TABLE",
+      "rows": 29053,
+      "bytes": 8222871
+    }
+  ]
+}
