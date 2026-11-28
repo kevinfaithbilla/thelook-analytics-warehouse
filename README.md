@@ -232,7 +232,7 @@ dbt build --profiles-dir profiles --vars '{use_incremental: true, enable_partiti
 
 ## Dashboard
 
-Built in Looker Studio on the `thelook_analytics` and `thelook_core` datasets. Add the report link here once published.
+Built in Looker Studio on the `thelook_analytics` and `thelook_core` datasets. **[Open the live report](https://datastudio.google.com/reporting/d96a2696-2add-4b85-b187-c838c3478ffb)**
 
 | Page | Charts | Source |
 |---|---|---|

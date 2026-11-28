@@ -41,7 +41,7 @@ exposures:
     label: theLook E-commerce Dashboard (Looker Studio)
     type: dashboard
     maturity: medium
-    url: https://lookerstudio.google.com/   # replace with your report link
+    url: https://datastudio.google.com/reporting/d96a2696-2add-4b85-b187-c838c3478ffb
     description: >
       Executive overview, customer segments and retention, conversion
       funnel, and product/category performance.
