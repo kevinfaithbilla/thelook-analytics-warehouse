@@ -241,7 +241,7 @@ Built in Looker Studio on the `thelook_analytics` and `thelook_core` datasets. *
 | Funnel | Sessions → product → cart → purchase by traffic source; conversion trend | `mart_conversion_funnel` |
 | Products | Top products by net revenue; return rate by category; margin % vs. units | `mart_product_performance`, `mart_category_performance_monthly` |
 
-Screenshots (add after building; filenames are referenced here):
+Screenshots:
 
 | | |
 |---|---|
