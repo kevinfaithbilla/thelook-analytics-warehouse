@@ -22,10 +22,10 @@ with source as (
 )
 
 select
-    cast(id as int64) as event_id,
-    cast(user_id as int64) as customer_id,
+    cast(id as {{ dbt.type_int() }}) as event_id,
+    cast(user_id as {{ dbt.type_int() }}) as customer_id,
     session_id,
-    cast(sequence_number as int64) as sequence_number,
+    cast(sequence_number as {{ dbt.type_int() }}) as sequence_number,
     created_at,
     lower(trim(event_type)) as event_type,
     uri,

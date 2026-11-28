@@ -43,17 +43,23 @@ clv as (
         customers.gender,
         customers.signup_date,
         history.cohort_month,
-        date(history.first_order_at) as first_order_date,
-        date(history.last_order_at) as last_order_date,
+        cast(history.first_order_at as date) as first_order_date,
+        cast(history.last_order_at as date) as last_order_date,
         as_of.as_of_date,
-        date_diff(as_of.as_of_date, date(history.first_order_at), day) as customer_tenure_days,
+        {{ dbt.datediff(
+            'cast(history.first_order_at as date)',
+            'as_of.as_of_date',
+            'day'
+        ) }} as customer_tenure_days,
         history.order_count,
         history.item_count,
         history.returned_order_count,
         history.lifetime_net_revenue,
         history.lifetime_net_margin,
-        round(safe_divide(history.lifetime_net_revenue, history.order_count), 2) as avg_order_value,
-        round(safe_divide(history.lifetime_net_margin, history.lifetime_net_revenue), 4) as lifetime_margin_pct
+        round({{ dbt_utils.safe_divide('history.lifetime_net_revenue', 'history.order_count') }}, 2) as avg_order_value,
+        round(
+            {{ dbt_utils.safe_divide('history.lifetime_net_margin', 'history.lifetime_net_revenue') }}, 4
+        ) as lifetime_margin_pct
     from history
     inner join customers
         on history.customer_id = customers.customer_id

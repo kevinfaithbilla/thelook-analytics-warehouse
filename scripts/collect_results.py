@@ -116,9 +116,10 @@ def build_report(run_results: dict, manifest: dict, with_tables: bool) -> tuple[
               f"(warn: {count('test', 'warn')}, fail: {count('test', 'fail')}, error: {count('test', 'error')}) |")
     if kinds.get("unit_test"):
         md.append(f"| Unit tests passed | {count('unit_test', 'pass', 'success')} of {kinds.get('unit_test', 0)} |")
-    md.append(f"| Bytes processed (all queries) | {human_bytes(bytes_processed)} |")
-    md.append(f"| Bytes billed (all queries) | {human_bytes(bytes_billed)} |")
-    md.append(f"| Share of 1 TB monthly free tier, per build | {bytes_billed / 1024**4 * 100:.3f}% |")
+    if bytes_processed or bytes_billed:  # BigQuery reports bytes; Snowflake does not
+        md.append(f"| Bytes processed (all queries) | {human_bytes(bytes_processed)} |")
+        md.append(f"| Bytes billed (all queries) | {human_bytes(bytes_billed)} |")
+        md.append(f"| Share of 1 TB monthly free tier, per build | {bytes_billed / 1024**4 * 100:.3f}% |")
     md.append("")
     md.append("**Slowest steps**\n")
     md.append("| Node | Seconds |")

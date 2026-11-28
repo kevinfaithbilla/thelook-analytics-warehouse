@@ -1,11 +1,13 @@
-# E-commerce Analytics Warehouse — dbt + BigQuery
+# E-commerce Analytics Warehouse — dbt on BigQuery and Snowflake
 
 ![PR checks](https://github.com/kevinfaithbilla/thelook-analytics-warehouse/actions/workflows/pr.yml/badge.svg)
 ![Daily build](https://github.com/kevinfaithbilla/thelook-analytics-warehouse/actions/workflows/daily.yml/badge.svg)
 
 A production-style analytics engineering project: raw e-commerce data in BigQuery is modeled with **dbt** into a tested **star schema** and business marts (customer lifetime value, RFM segmentation, cohort retention, conversion funnel, product and category performance). It is linted and tested on every pull request, rebuilt daily by **GitHub Actions**, documented on **GitHub Pages**, and visualized in **Looker Studio**. The whole thing runs on the free **BigQuery sandbox**.
 
-**Links:** [dbt docs & lineage](https://kevinfaithbilla.github.io/thelook-analytics-warehouse/) · [Looker Studio dashboard](#dashboard) · [Measured results](#results)
+The **same dbt models also build on Snowflake**: one codebase, two warehouses, with every SQL dialect difference handled by cross-database macros and both builds compared value by value ([Runs on BigQuery and Snowflake](#runs-on-bigquery-and-snowflake)).
+
+**Links:** [dbt docs & lineage](https://kevinfaithbilla.github.io/thelook-analytics-warehouse/) · [Looker Studio dashboard](#dashboard) · [Measured results](#results) · [BigQuery vs Snowflake](#runs-on-bigquery-and-snowflake)
 
 > **About the data.** [theLook eCommerce](https://console.cloud.google.com/marketplace/product/bigquery-public-data/thelook-ecommerce) (`bigquery-public-data.thelook_ecommerce`) is a **synthetic** dataset published by Google: a fictional online clothing store whose customers, orders, products and web events are generated, not real. Google keeps adding new rows, so counts change from day to day. Numbers in this repo describe the pipeline's behavior on that data, not a real business.
 
@@ -169,7 +171,7 @@ The project defines **125 data tests** (117 generic, including 12 on the sources
 
 **Smaller choices worth knowing about**
 
-- **Money is `NUMERIC`**, rounded to cents in staging, so sums are exact.
+- **Money is an exact decimal** (`NUMERIC` on BigQuery, `NUMBER(38,2)` on Snowflake), rounded to cents in staging, so sums are exact.
 - **Surrogate keys** are MD5 hashes (`dbt_utils.generate_surrogate_key`), so facts and dimensions can be rebuilt independently and still join.
 - **Reproducible "today"**: recency and tenure are measured against the latest order date in the data (`as_of_date` var), not `current_date()`.
 - **RFM frequency uses fixed bands** (1, 2, 3, 4, 5+ orders) instead of quintiles: most customers have one or two orders, and quintiles would give identical customers different scores.
@@ -225,7 +227,7 @@ dbt build --profiles-dir profiles --vars '{use_incremental: true, enable_partiti
 
 | Workflow | Trigger | Steps |
 |---|---|---|
-| `pr.yml` | Pull request to `main` | sqlfluff lint (dbt templater) → `dbt build` into `dbt_pr_<n>_*` → results in the job summary → drop the PR datasets |
+| `pr.yml` | Pull request to `main` | sqlfluff lint (dbt templater) → `dbt build` into `dbt_pr_<n>_*` → results in the job summary → drop the PR datasets. Optional Snowflake job when `SNOWFLAKE_*` secrets exist |
 | `daily.yml` | Daily 10:23 UTC, push to `main`, manual | source freshness (warn) → `dbt build` into `thelook_*` → results in the job summary → docs to GitHub Pages |
 
 **Secrets hygiene:** `profiles/profiles.yml` is committed because it contains only `env_var()` lookups. Key files, `.env`, and any root `profiles.yml` are git-ignored. CI writes the key to a temporary file through `google-github-actions/auth`.
@@ -306,6 +308,94 @@ _Measured from a real `dbt build` run on 2026-11-27 20:06:13 UTC (dbt 1.12.7, ta
 | **Total stored** | | | **625.0 MB** |
 <!-- RESULTS:END -->
 
+## Runs on BigQuery and Snowflake
+
+The project has one set of models and two targets. `dbt build --target bigquery` and `dbt build --target snowflake` run the same 24 models and 127 tests. Nothing is forked: every place the two SQL dialects differ goes through a macro in [`macros/cross_db.sql`](macros/cross_db.sql) (dispatched with `adapter.dispatch`) or a dbt / dbt_utils cross-database macro.
+
+```mermaid
+flowchart LR
+    PUB[(bigquery-public-data<br/>thelook_ecommerce)] -- "CREATE TABLE AS SELECT<br/>(frozen snapshot)" --> SNAP[(your project<br/>thelook_raw)]
+    SNAP -- "BigQuery Python client<br/>→ Parquet" --> PQ[/data/snowflake_load/*.parquet/]
+    PQ -- "PUT → @RAW.LOAD_STAGE<br/>COPY INTO" --> RAW[(Snowflake<br/>THELOOK.RAW)]
+    SNAP --> DBTB["dbt build --target bigquery<br/>--vars thelook_source: snapshot"]
+    RAW --> DBTS["dbt build --target snowflake"]
+    DBTB --> CMP{{scripts/compare_targets.py<br/>same checks on both}}
+    DBTS --> CMP
+```
+
+**Why a snapshot.** theLook keeps growing, so a copy loaded into Snowflake would never match the live public tables. `scripts/snowflake/load_raw.py` freezes the tables into the BigQuery project first, then loads that same snapshot into Snowflake. With `--vars '{thelook_source: snapshot}'` BigQuery builds from the snapshot too. Both warehouses read identical rows, so any difference in the outputs is a dialect bug, not data drift. CI and the daily production build still read the live public data (the default, `thelook_source: public`).
+
+**How sources switch.** `_thelook__sources.yml` picks the database and schema from `target.type`: `bigquery-public-data.thelook_ecommerce` (or the snapshot) on BigQuery, `THELOOK.RAW` on Snowflake. The staging models do not change.
+
+### Measured results
+
+<!-- XWH:START -->
+_Not measured yet. This section is written by `make compare` from real builds on both warehouses (see below); it stays empty until then._
+<!-- XWH:END -->
+
+### Dialect differences and how I solved them
+
+| # | Difference | BigQuery | Snowflake | Fix | If ignored |
+|---|---|---|---|---|---|
+| 1 | Exact decimal for money | `NUMERIC` has 9 decimal places | `NUMERIC` without precision is `NUMBER(38,0)`, an integer | `money_type()`: `numeric` / `number(38,2)` | **Silent**: every price rounded to whole dollars |
+| 2 | Elapsed time | `TIMESTAMP_DIFF` counts whole units elapsed | `DATEDIFF` counts unit *boundaries* crossed (10:00:59 → 10:01:00 = 1 minute) | `timestamp_elapsed()`: microsecond difference, truncated | **Silent**: `hours_to_ship`, session durations differ |
+| 3 | Day of week | `EXTRACT(DAYOFWEEK)`: 1 = Sunday | `DAYOFWEEK` depends on the `WEEK_START` parameter | `day_of_week()` from `DAYOFWEEKISO`, which ignores settings | **Silent**: wrong weekend flag |
+| 4 | Month and day names | `FORMAT_DATE('%B')`, `'%A'`: "January", "Monday" | `MONTHNAME`/`DAYNAME` return "Jan"/"Mon"; no full-day-name format | `month_name()` = `TO_CHAR(d,'MMMM')`; `day_name()` maps the ISO day number | **Silent**: dimension labels change |
+| 5 | Week start | `DATE_TRUNC(d, ISOWEEK)` | `DATE_TRUNC('week')` depends on `WEEK_START` | `iso_week_start()`; `iso_week()` = `WEEKISO` | **Silent** |
+| 6 | First value in a group | `ARRAY_AGG(x IGNORE NULLS ORDER BY s LIMIT 1)[SAFE_OFFSET(0)]` | No `LIMIT` in `ARRAY_AGG`; nulls are dropped automatically; ordering via `WITHIN GROUP`; element is `VARIANT` | `first_non_null_string()` | Error |
+| 7 | Conditional count | `COUNTIF` | `COUNT_IF` | `count_if()` | Error |
+| 8 | Boolean aggregate | `LOGICAL_OR` | `BOOLOR_AGG` | `dbt.bool_or` | Error |
+| 9 | Integer type name | `INT64` | `INT64` is not a type (`INTEGER` / `NUMBER(38,0)`) | `dbt.type_int()`; `dbt.type_string()` for `STRING` | Error |
+| 10 | Date truncation | `DATE_TRUNC(d, MONTH)` (date first) | `DATE_TRUNC('month', d)` (part first) | `month_start()` wrapping `dbt.date_trunc` | Error |
+| 11 | dbt's own cross-db macros change types on BigQuery | `dbt.date_trunc` returns `TIMESTAMP`, `dbt.dateadd` returns `DATETIME` (I read dbt-bigquery's macro source) | – | `month_start()` / `add_months()` cast back to `DATE` | **Silent on BigQuery**: column types change under the dashboard |
+| 12 | Generating rows | `UNNEST(GENERATE_ARRAY / GENERATE_DATE_ARRAY)` | Not available (`GENERATOR` / `FLATTEN` instead) | `dbt_utils.generate_series`, with the day count computed in Jinja | Error |
+| 13 | `generate_series` builds numbers with `POWER()` | `POWER` returns `FLOAT64`; `INTERVAL` then rejects it | `POWER` returns `FLOAT` | Cast `generated_number` to integer | Error on BigQuery (found by compiling and diffing the SQL) |
+| 14 | `dbt_utils.date_spine` | Runs a query at *compile* time | Same | Replaced by `generate_series` + Jinja date math; compiles with no warehouse access | Slower compiles, no offline compile |
+| 15 | Safe division, `IF()`, `CAST(... AS STRING)` | `SAFE_DIVIDE`, `IF`, `STRING` | Not available / `VARCHAR` | `dbt_utils.safe_divide`, `CASE WHEN`, `dbt.type_string()` | Error |
+| 16 | "Now" and timestamp types | `TIMESTAMP` is a UTC instant; `CURRENT_TIMESTAMP()` matches it | `CURRENT_TIMESTAMP()` is `TIMESTAMP_LTZ` (session time zone); `dbt.current_timestamp()` is `TIMESTAMP_TZ` | Raw timestamps loaded as `TIMESTAMP_NTZ` holding UTC; `utc_now()` = `SYSDATE()` (UTC, NTZ) | **Silent**: `CAST(ts AS DATE)` can land on another day |
+| 17 | Interval arithmetic | `TIMESTAMP_SUB(ts, INTERVAL n DAY)` | `DATEADD(day, -n, ts)` | `subtract_days()` (incremental lookback) | Error |
+| 18 | Clustering | Free, cuts bytes scanned | A clustering key turns on Automatic Clustering, billed in credits | `cluster_keys()` returns no keys on Snowflake | **Cost** |
+| 19 | Identifiers | Case-sensitive dataset names, lower case | Unquoted names fold to UPPER case | Unquoted lower-case names everywhere; `RAW` and roles in upper case | Errors with quoted names |
+| 20 | Sandbox limits | No DML, so no `MERGE`; incremental models cannot run | DML allowed | Same `use_incremental` switch; on Snowflake it can actually run | – |
+
+### Setup and cost
+
+The step-by-step guide is in [`scripts/snowflake/README.md`](scripts/snowflake/README.md). In short:
+
+1. **Key pair:** generate an encrypted RSA key with `openssl` into `~/.snowflake/keys/`. The private key never enters the repo; only its path goes in `.env`.
+2. **Snowsight worksheet:** run [`setup.sql`](scripts/snowflake/setup.sql) (warehouse, database, `RAW`, stage, roles, service user, resource monitor), then [`register_key.sql`](scripts/snowflake/register_key.sql) to attach the public key to `THELOOK_SVC`.
+3. **Terminal:**
+   ```bash
+   make setup-sf
+   make sf-check
+   make sf-load
+   make build-sf
+   make build-bq-snapshot
+   make compare
+   ```
+   In order: install dbt-snowflake and the loader libraries; test the key-pair login and `dbt debug`; load the
+   BigQuery snapshot into `RAW` (Parquet → `PUT` / `COPY INTO`, verified); build on Snowflake; build on BigQuery
+   from the same snapshot; write the results table above.
+
+**Security.** dbt signs in as `THELOOK_SVC`, a `TYPE = SERVICE` user: no password, key-pair (JWT) only. There are two least-privilege roles. `THELOOK_LOADER` can only write `RAW`. `THELOOK_TRANSFORMER` reads `RAW` and owns the dbt schemas. Both roll up to `SYSADMIN`.
+
+**Cost controls.**
+- The warehouse is **X-SMALL**: 1 credit per hour while running, billed per second with a 60 s minimum per resume.
+- It has **`AUTO_SUSPEND = 60`** and `AUTO_RESUME = TRUE`, so it only bills while a build or load is running.
+- A **resource monitor** suspends it at **10 credits per month**.
+- There are **no clustering keys** on Snowflake.
+- Each statement has a 15-minute timeout.
+
+Actual credits come from [`usage.sql`](scripts/snowflake/usage.sql) (`ACCOUNT_USAGE`).
+
+**CI.** `pr.yml` has an optional `build (Snowflake, optional)` job. It builds into `DBT_PR_<n>_*` schemas and drops them afterwards, but only when the `SNOWFLAKE_*` repository secrets exist. Without them, for example after the trial ends, the job passes without doing anything, so CI never breaks. BigQuery remains the main CI and production target.
+
+### Screenshots
+
+| Snowflake: query on the dbt marts in Snowsight | `dbt build --target snowflake` |
+|---|---|
+| ![Snowsight query](docs/images/snowflake_query.png) | ![dbt build on Snowflake](docs/images/snowflake_dbt_build.png) |
+
 ## Project layout
 
 ```
@@ -317,13 +407,17 @@ _Measured from a real `dbt build` run on 2026-11-27 20:06:13 UTC (dbt 1.12.7, ta
 │       ├── customers/        CLV, RFM (+ unit test), cohort retention
 │       ├── marketing/        conversion funnel
 │       └── product/          product & category performance, dashboard exposure
-├── macros/                   money rounding, partition/incremental switches, as-of date, RFM segments
+├── macros/                   cross_db.sql (BigQuery/Snowflake dialect macros), money, as-of date, RFM
 ├── tests/singular/           8 business-rule tests
 ├── analyses/                 source profiling query
-├── scripts/collect_results.py  measured results -> docs/results.md + README
-├── profiles/profiles.yml     env-var-only connection profiles (dev / ci / prod)
+├── scripts/
+│   ├── collect_results.py    measured results -> docs/results.md + README
+│   ├── compare_targets.py    BigQuery vs Snowflake side by side -> README
+│   └── snowflake/            setup.sql, register_key.sql, load_raw.py, usage.sql, teardown.sql
+├── profiles/profiles.yml     env-var-only profiles (bigquery/dev, snowflake, ci, prod)
 ├── .github/workflows/        pr.yml, daily.yml
 ├── docs/images/              dashboard and lineage screenshots
+├── requirements-snowflake.txt  dbt-snowflake + loader libraries
 ├── .sqlfluff                 SQL style rules (dbt templater, BigQuery dialect)
 └── Makefile                  one-command setup and build
 ```
@@ -334,4 +428,4 @@ _Measured from a real `dbt build` run on 2026-11-27 20:06:13 UTC (dbt 1.12.7, ta
 - Snapshot order status changes (SCD type 2) once billing allows `MERGE`.
 - Replace the JSON key with Workload Identity Federation (keyless GitHub → Google Cloud auth).
 
-**Stack:** BigQuery · dbt Core 1.12 · dbt_utils · sqlfluff · GitHub Actions · GitHub Pages · Looker Studio · SQL · Python
+**Stack:** BigQuery · Snowflake · dbt Core 1.12 · dbt_utils · sqlfluff · GitHub Actions · GitHub Pages · Looker Studio · SQL · Python

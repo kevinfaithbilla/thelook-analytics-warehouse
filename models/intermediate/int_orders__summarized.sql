@@ -19,8 +19,8 @@ item_totals as (
         sum(net_sale_amount) as net_revenue,
         sum(net_cost_amount) as net_cost,
         sum(net_margin_amount) as net_margin,
-        countif(is_returned) as returned_item_count,
-        countif(is_cancelled) as cancelled_item_count
+        {{ count_if('is_returned') }} as returned_item_count,
+        {{ count_if('is_cancelled') }} as cancelled_item_count
     from {{ ref('int_order_items__enriched') }}
     group by order_id
 

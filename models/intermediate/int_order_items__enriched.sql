@@ -77,6 +77,6 @@ select
             coalesce(delivered_at, created_at),
             coalesce(returned_at, created_at)
         ),
-        current_timestamp()
+        {{ utc_now() }}
     ) as last_changed_at
 from joined

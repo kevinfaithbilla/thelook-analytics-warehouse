@@ -23,8 +23,8 @@ with source as (
 )
 
 select
-    cast(id as int64) as customer_id,
-    cast(age as int64) as age,
+    cast(id as {{ dbt.type_int() }}) as customer_id,
+    cast(age as {{ dbt.type_int() }}) as age,
     upper(trim(gender)) as gender,
     trim(city) as city,
     trim(state) as state,

@@ -15,11 +15,11 @@ select
     customer_id,
     min(created_at) as first_order_at,
     max(created_at) as last_order_at,
-    date_trunc(date(min(created_at)), month) as cohort_month,
+    {{ month_start('cast(min(created_at) as date)') }} as cohort_month,
     count(*) as order_count,
     sum(item_count) as item_count,
     sum(net_revenue) as lifetime_net_revenue,
     sum(net_margin) as lifetime_net_margin,
-    countif(order_status = 'Returned') as returned_order_count
+    {{ count_if("order_status = 'Returned'") }} as returned_order_count
 from valid_orders
 group by customer_id

@@ -31,13 +31,13 @@ sessions as (
         max(created_at) as session_ended_at,
         count(*) as event_count,
         -- attributes of the first event in the session
-        array_agg(traffic_source ignore nulls order by sequence_number limit 1)[safe_offset(0)] as traffic_source,
-        array_agg(browser ignore nulls order by sequence_number limit 1)[safe_offset(0)] as browser,
-        array_agg(event_type ignore nulls order by sequence_number limit 1)[safe_offset(0)] as landing_event_type,
-        logical_or(event_type = 'product') as has_product_view,
-        logical_or(event_type = 'cart') as has_cart,
-        logical_or(event_type = 'purchase') as has_purchase,
-        logical_or(event_type = 'cancel') as has_cancel
+        {{ first_non_null_string('traffic_source', 'sequence_number') }} as traffic_source,
+        {{ first_non_null_string('browser', 'sequence_number') }} as browser,
+        {{ first_non_null_string('event_type', 'sequence_number') }} as landing_event_type,
+        {{ dbt.bool_or("event_type = 'product'") }} as has_product_view,
+        {{ dbt.bool_or("event_type = 'cart'") }} as has_cart,
+        {{ dbt.bool_or("event_type = 'purchase'") }} as has_purchase,
+        {{ dbt.bool_or("event_type = 'cancel'") }} as has_cancel
     from events
     group by session_id
 
@@ -45,9 +45,9 @@ sessions as (
 
 select
     *,
-    date(session_started_at) as session_date,
+    cast(session_started_at as date) as session_date,
     customer_id is not null as is_logged_in,
-    timestamp_diff(session_ended_at, session_started_at, second) as session_duration_seconds,
+    {{ timestamp_elapsed('session_started_at', 'session_ended_at', 'second') }} as session_duration_seconds,
     case
         when has_purchase then 4
         when has_cart then 3

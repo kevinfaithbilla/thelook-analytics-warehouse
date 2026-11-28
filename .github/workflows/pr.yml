@@ -4,6 +4,9 @@ name: PR checks
 #   1. sqlfluff lints every model and test
 #   2. dbt builds the whole project into a dev dataset for this PR
 #      (dbt_pr_<number>_*) and runs every test, then drops the datasets.
+#   3. Optional: the same build on Snowflake (schemas DBT_PR_<number>_*),
+#      only when the SNOWFLAKE_* repository secrets exist. Without them
+#      (e.g. after the Snowflake trial ends) the job passes and does nothing.
 
 on:
   pull_request:
@@ -88,3 +91,66 @@ jobs:
           for suffix in staging intermediate core analytics; do
             bq rm -r -f --dataset "${GCP_PROJECT_ID}:${DBT_DATASET}_${suffix}" || true
           done
+
+  snowflake:
+    name: build (Snowflake, optional)
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_PRIVATE_KEY: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      SNOWFLAKE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.SNOWFLAKE_PRIVATE_KEY_PASSPHRASE }}
+      SNOWFLAKE_SCHEMA: DBT_PR_${{ github.event.number }}
+    steps:
+      # Secrets cannot be used in a job-level `if`, so a first step decides.
+      - name: Check for Snowflake secrets
+        id: gate
+        run: |
+          if [ -n "$SNOWFLAKE_ACCOUNT" ] && [ -n "$SNOWFLAKE_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SNOWFLAKE_* secrets are not set; skipping the optional Snowflake build."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dbt + dbt-snowflake
+        if: steps.gate.outputs.enabled == 'true'
+        run: pip install -r requirements-snowflake.txt
+
+      - name: Write the private key to a temp file (never to the repo)
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          umask 077
+          printf '%s\n' "$SNOWFLAKE_PRIVATE_KEY" > "$RUNNER_TEMP/snowflake_key.p8"
+          echo "SNOWFLAKE_PRIVATE_KEY_PATH=$RUNNER_TEMP/snowflake_key.p8" >> "$GITHUB_ENV"
+
+      - name: Install dbt packages
+        if: steps.gate.outputs.enabled == 'true'
+        run: dbt deps
+
+      - name: dbt build on Snowflake (models + all tests)
+        if: steps.gate.outputs.enabled == 'true'
+        run: dbt build --target snowflake --target-path target/snowflake
+
+      - name: Summarise results
+        if: always() && steps.gate.outputs.enabled == 'true'
+        run: python scripts/collect_results.py --target-dir target/snowflake --no-table-stats >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Drop the PR schemas
+        if: always() && steps.gate.outputs.enabled == 'true'
+        run: dbt run-operation drop_build_schemas --target snowflake --target-path target/snowflake || true
+
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/snowflake_key.p8"

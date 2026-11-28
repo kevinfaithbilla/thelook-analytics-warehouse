@@ -14,12 +14,12 @@ with source as (
 )
 
 select
-    cast(order_id as int64) as order_id,
-    cast(user_id as int64) as customer_id,
+    cast(order_id as {{ dbt.type_int() }}) as order_id,
+    cast(user_id as {{ dbt.type_int() }}) as customer_id,
     initcap(trim(status)) as order_status,
     created_at,
     shipped_at,
     delivered_at,
     returned_at,
-    cast(num_of_item as int64) as item_count_reported
+    cast(num_of_item as {{ dbt.type_int() }}) as item_count_reported
 from source
