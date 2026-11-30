@@ -330,15 +330,71 @@ flowchart LR
 ### Measured results
 
 <!-- XWH:START -->
-_Not measured yet. This section is written by `make compare` from real builds on both warehouses (see below); it stays empty until then._
+_Measured from real `dbt build` runs: BigQuery on 2026-11-30 07:07:02 UTC, Snowflake on 2026-11-30 07:01:15 UTC (dbt 1.12.7), both reading the same frozen snapshot of theLook. Regenerate with `make compare`._
+
+| | BigQuery (sandbox, on-demand) | Snowflake (X-SMALL warehouse) |
+|---|---|---|
+| dbt build wall-clock time | 41.8 s | 17.8 s |
+| Models built | 24 of 24 | 24 of 24 |
+| Data tests passed | 125 of 125 | 125 of 125 |
+| Unit tests passed | 2 of 2 | 2 of 2 |
+| Data processed by the build | 2.3 GB billed | 2.9 GB scanned |
+| Warehouse queries (Snowflake) | – | 177 queries, 28.0 s total execution |
+
+**Source load: BigQuery snapshot → Snowflake RAW** (verified 2026-11-30 06:49 UTC by `scripts/snowflake/load_raw.py`: row count, sum of primary keys, min/max `created_at`)
+
+| Table | BigQuery snapshot rows | Snowflake RAW rows | Key sum | created_at min/max | Match |
+|---|---:|---:|:---:|:---:|:---:|
+| `orders` | 125,317 | 125,317 | same | same | yes |
+| `order_items` | 181,439 | 181,439 | same | same | yes |
+| `products` | 29,120 | 29,120 | same | n/a | yes |
+| `users` | 100,000 | 100,000 | same | same | yes |
+| `events` | 2,424,279 | 2,424,279 | same | same | yes |
+| `inventory_items` | 489,926 | 489,926 | same | same | yes |
+| `distribution_centers` | 10 | 10 | same | n/a | yes |
+
+**Same models, same data: key mart values on both warehouses**
+
+| Model | Check | BigQuery | Snowflake | Match |
+|---|---|---:|---:|:---:|
+| `fct_orders` | orders | 125,317 | 125,317 | yes |
+| `fct_orders` | net revenue ($) | 8,104,295.33 | 8,104,295.33 | yes |
+| `fct_orders` | sum of hours_to_ship | 2,942,741.82 | 2,942,741.82 | yes |
+| `fct_order_items` | order lines | 181,439 | 181,439 | yes |
+| `fct_order_items` | net margin ($) | 4,199,127.28 | 4,199,127.28 | yes |
+| `fct_web_events` | web events | 2,424,279 | 2,424,279 | yes |
+| `int_web_sessions` | sessions | 681,439 | 681,439 | yes |
+| `int_web_sessions` | sum of session_duration_seconds | 16,888,895,182 | 16,888,895,182 | yes |
+| `int_web_sessions` | sessions whose first source is Email | 306,785 | 306,785 | yes |
+| `dim_customers` | customers | 100,000 | 100,000 | yes |
+| `dim_date` | days | 4,748 | 4,748 | yes |
+| `dim_date` | weekend days | 1,356 | 1,356 | yes |
+| `dim_date` | sum of iso_week | 126,142 | 126,142 | yes |
+| `dim_date` | Mondays named 'Monday' | 679 | 679 | yes |
+| `mart_customer_lifetime_value` | purchasing customers | 72,005 | 72,005 | yes |
+| `mart_customer_lifetime_value` | lifetime net margin ($) | 4,199,127.28 | 4,199,127.28 | yes |
+| `mart_customer_rfm` | Champions | 1,627 | 1,627 | yes |
+| `mart_cohort_retention` | cohort-month rows | 4,560 | 4,560 | yes |
+| `mart_cohort_retention` | sum of active_customers | 103,295 | 103,295 | yes |
+| `mart_conversion_funnel` | funnel rows | 2,375 | 2,375 | yes |
+| `mart_conversion_funnel` | purchase sessions | 181,439 | 181,439 | yes |
+| `mart_product_performance` | products sold | 29,043 | 29,043 | yes |
+| `mart_product_performance` | units sold | 154,211 | 154,211 | yes |
+| `mart_category_performance_monthly` | category-month rows | 3,333 | 3,333 | yes |
+
+24 of 24 checks identical.
 <!-- XWH:END -->
+
+_Reading the table: one real run per warehouse, not a benchmark. BigQuery on-demand bills bytes scanned, with a 10 MB minimum per query, so 152 small queries add up. Snowflake bills warehouse seconds (X-SMALL = 1 credit/hour, 60 s minimum per resume), so bytes scanned do not drive its cost. Measured credits come from [`usage.sql`](scripts/snowflake/usage.sql) after ACCOUNT_USAGE catches up (≈3 h)._
 
 ### Dialect differences and how I solved them
 
+**How they were found.** All of these except #19 were found *before* touching Snowflake. I read every model for BigQuery-only syntax and read dbt-bigquery's own macro source. I compiled the whole project offline for both adapters, and diffed the compiled BigQuery SQL against `main` to prove BigQuery output was unchanged. #13 only showed up in that compiled-SQL diff, and #14 only when the offline compile tried to query the warehouse. As a result, the **first `dbt build --target snowflake` passed on its first run (151 of 151)**. #19 was hit for real while running the setup script. The impact of #1 and #2 on this data was then measured with [`scripts/snowflake/dialect_checks.sql`](scripts/snowflake/dialect_checks.sql).
+
 | # | Difference | BigQuery | Snowflake | Fix | If ignored |
 |---|---|---|---|---|---|
-| 1 | Exact decimal for money | `NUMERIC` has 9 decimal places | `NUMERIC` without precision is `NUMBER(38,0)`, an integer | `money_type()`: `numeric` / `number(38,2)` | **Silent**: every price rounded to whole dollars |
-| 2 | Elapsed time | `TIMESTAMP_DIFF` counts whole units elapsed | `DATEDIFF` counts unit *boundaries* crossed (10:00:59 → 10:01:00 = 1 minute) | `timestamp_elapsed()`: microsecond difference, truncated | **Silent**: `hours_to_ship`, session durations differ |
+| 1 | Exact decimal for money | `NUMERIC` has 9 decimal places | `NUMERIC` without precision is `NUMBER(38,0)`, an integer | `money_type()`: `numeric` / `number(38,2)` | **Silent, measured**: 112,711 of 181,439 order lines change; total sales $10,793,389 instead of $10,785,844.51 (+$7,544.49) |
+| 2 | Elapsed time | `TIMESTAMP_DIFF` counts whole units elapsed | `DATEDIFF` counts unit *boundaries* crossed (10:00:59 → 10:01:00 = 1 minute) | `timestamp_elapsed()`: microsecond difference, truncated | **Silent in general; measured 0 rows on theLook** (0 of 81,413 orders, 0 of 1,742,840 event gaps): theLook's generator spaces timestamps by whole minutes. Kept the macro so correctness does not depend on a data quirk |
 | 3 | Day of week | `EXTRACT(DAYOFWEEK)`: 1 = Sunday | `DAYOFWEEK` depends on the `WEEK_START` parameter | `day_of_week()` from `DAYOFWEEKISO`, which ignores settings | **Silent**: wrong weekend flag |
 | 4 | Month and day names | `FORMAT_DATE('%B')`, `'%A'`: "January", "Monday" | `MONTHNAME`/`DAYNAME` return "Jan"/"Mon"; no full-day-name format | `month_name()` = `TO_CHAR(d,'MMMM')`; `day_name()` maps the ISO day number | **Silent**: dimension labels change |
 | 5 | Week start | `DATE_TRUNC(d, ISOWEEK)` | `DATE_TRUNC('week')` depends on `WEEK_START` | `iso_week_start()`; `iso_week()` = `WEEKISO` | **Silent** |
@@ -355,7 +411,7 @@ _Not measured yet. This section is written by `make compare` from real builds on
 | 16 | "Now" and timestamp types | `TIMESTAMP` is a UTC instant; `CURRENT_TIMESTAMP()` matches it | `CURRENT_TIMESTAMP()` is `TIMESTAMP_LTZ` (session time zone); `dbt.current_timestamp()` is `TIMESTAMP_TZ` | Raw timestamps loaded as `TIMESTAMP_NTZ` holding UTC; `utc_now()` = `SYSDATE()` (UTC, NTZ) | **Silent**: `CAST(ts AS DATE)` can land on another day |
 | 17 | Interval arithmetic | `TIMESTAMP_SUB(ts, INTERVAL n DAY)` | `DATEADD(day, -n, ts)` | `subtract_days()` (incremental lookback) | Error |
 | 18 | Clustering | Free, cuts bytes scanned | A clustering key turns on Automatic Clustering, billed in credits | `cluster_keys()` returns no keys on Snowflake | **Cost** |
-| 19 | Identifiers | Case-sensitive dataset names, lower case | Unquoted names fold to UPPER case | Unquoted lower-case names everywhere; `RAW` and roles in upper case | Errors with quoted names |
+| 19 | Identifiers | Case-sensitive dataset names, lower case | Unquoted names fold to UPPER case; a quoted name keeps its case. My own trial user was created as `"kevinbillaunited"`, so `GRANT ... TO USER kevinbillaunited` failed with *does not exist* | Unquoted lower-case names in models; the setup script quotes the exact `current_user()` value | Error (hit during setup) |
 | 20 | Sandbox limits | No DML, so no `MERGE`; incremental models cannot run | DML allowed | Same `use_incremental` switch; on Snowflake it can actually run | – |
 
 ### Setup and cost
@@ -392,7 +448,7 @@ Actual credits come from [`usage.sql`](scripts/snowflake/usage.sql) (`ACCOUNT_US
 
 ### Screenshots
 
-| Snowflake: query on the dbt marts in Snowsight | `dbt build --target snowflake` |
+| Snowsight: measuring two dialect traps on the loaded data | `dbt build --target snowflake` |
 |---|---|
 | ![Snowsight query](docs/images/snowflake_query.png) | ![dbt build on Snowflake](docs/images/snowflake_dbt_build.png) |
 

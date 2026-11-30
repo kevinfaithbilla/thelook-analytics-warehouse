@@ -1,0 +1,231 @@
+{
+  "bigquery": {
+    "generated_at": "2026-11-30T07:07:02.401200Z",
+    "completed_at": "2026-11-30T07:07:02.401200Z",
+    "started_at": "2026-11-30T07:06:23.520611Z",
+    "dbt_version": "1.12.7",
+    "target": "bigquery",
+    "vars": {
+      "thelook_source": "snapshot"
+    },
+    "elapsed_seconds": 41.8,
+    "models": [
+      24,
+      24
+    ],
+    "tests": [
+      125,
+      125
+    ],
+    "test_warn_fail_error": [
+      0,
+      0,
+      0
+    ],
+    "unit_tests": [
+      2,
+      2
+    ],
+    "bytes_billed": 2452619264
+  },
+  "snowflake": {
+    "generated_at": "2026-11-30T07:01:15.525698Z",
+    "completed_at": "2026-11-30T07:01:15.525698Z",
+    "started_at": "2026-11-30T07:00:59.936144Z",
+    "dbt_version": "1.12.7",
+    "target": "snowflake",
+    "vars": {},
+    "elapsed_seconds": 17.8,
+    "models": [
+      24,
+      24
+    ],
+    "tests": [
+      125,
+      125
+    ],
+    "test_warn_fail_error": [
+      0,
+      0,
+      0
+    ],
+    "unit_tests": [
+      2,
+      2
+    ],
+    "bytes_billed": 0,
+    "queries": 177,
+    "bytes_scanned": 3139968512,
+    "execution_seconds": "28.0"
+  },
+  "checks": [
+    {
+      "model": "fct_orders",
+      "check": "orders",
+      "bigquery": "125317",
+      "snowflake": "125317",
+      "match": true
+    },
+    {
+      "model": "fct_orders",
+      "check": "net revenue ($)",
+      "bigquery": "8104295.33",
+      "snowflake": "8104295.33",
+      "match": true
+    },
+    {
+      "model": "fct_orders",
+      "check": "sum of hours_to_ship",
+      "bigquery": "2942741.819999973",
+      "snowflake": "2942741.82",
+      "match": true
+    },
+    {
+      "model": "fct_order_items",
+      "check": "order lines",
+      "bigquery": "181439",
+      "snowflake": "181439",
+      "match": true
+    },
+    {
+      "model": "fct_order_items",
+      "check": "net margin ($)",
+      "bigquery": "4199127.28",
+      "snowflake": "4199127.28",
+      "match": true
+    },
+    {
+      "model": "fct_web_events",
+      "check": "web events",
+      "bigquery": "2424279",
+      "snowflake": "2424279",
+      "match": true
+    },
+    {
+      "model": "int_web_sessions",
+      "check": "sessions",
+      "bigquery": "681439",
+      "snowflake": "681439",
+      "match": true
+    },
+    {
+      "model": "int_web_sessions",
+      "check": "sum of session_duration_seconds",
+      "bigquery": "16888895182",
+      "snowflake": "16888895182",
+      "match": true
+    },
+    {
+      "model": "int_web_sessions",
+      "check": "sessions whose first source is Email",
+      "bigquery": "306785",
+      "snowflake": "306785",
+      "match": true
+    },
+    {
+      "model": "dim_customers",
+      "check": "customers",
+      "bigquery": "100000",
+      "snowflake": "100000",
+      "match": true
+    },
+    {
+      "model": "dim_date",
+      "check": "days",
+      "bigquery": "4748",
+      "snowflake": "4748",
+      "match": true
+    },
+    {
+      "model": "dim_date",
+      "check": "weekend days",
+      "bigquery": "1356",
+      "snowflake": "1356",
+      "match": true
+    },
+    {
+      "model": "dim_date",
+      "check": "sum of iso_week",
+      "bigquery": "126142",
+      "snowflake": "126142",
+      "match": true
+    },
+    {
+      "model": "dim_date",
+      "check": "Mondays named 'Monday'",
+      "bigquery": "679",
+      "snowflake": "679",
+      "match": true
+    },
+    {
+      "model": "mart_customer_lifetime_value",
+      "check": "purchasing customers",
+      "bigquery": "72005",
+      "snowflake": "72005",
+      "match": true
+    },
+    {
+      "model": "mart_customer_lifetime_value",
+      "check": "lifetime net margin ($)",
+      "bigquery": "4199127.28",
+      "snowflake": "4199127.28",
+      "match": true
+    },
+    {
+      "model": "mart_customer_rfm",
+      "check": "Champions",
+      "bigquery": "1627",
+      "snowflake": "1627",
+      "match": true
+    },
+    {
+      "model": "mart_cohort_retention",
+      "check": "cohort-month rows",
+      "bigquery": "4560",
+      "snowflake": "4560",
+      "match": true
+    },
+    {
+      "model": "mart_cohort_retention",
+      "check": "sum of active_customers",
+      "bigquery": "103295",
+      "snowflake": "103295",
+      "match": true
+    },
+    {
+      "model": "mart_conversion_funnel",
+      "check": "funnel rows",
+      "bigquery": "2375",
+      "snowflake": "2375",
+      "match": true
+    },
+    {
+      "model": "mart_conversion_funnel",
+      "check": "purchase sessions",
+      "bigquery": "181439",
+      "snowflake": "181439",
+      "match": true
+    },
+    {
+      "model": "mart_product_performance",
+      "check": "products sold",
+      "bigquery": "29043",
+      "snowflake": "29043",
+      "match": true
+    },
+    {
+      "model": "mart_product_performance",
+      "check": "units sold",
+      "bigquery": "154211",
+      "snowflake": "154211",
+      "match": true
+    },
+    {
+      "model": "mart_category_performance_monthly",
+      "check": "category-month rows",
+      "bigquery": "3333",
+      "snowflake": "3333",
+      "match": true
+    }
+  ]
+}

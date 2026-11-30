@@ -6,7 +6,10 @@
 -- CREATE ... IF NOT EXISTS or an idempotent GRANT/ALTER.
 --
 -- Before running: replace YOUR_SNOWSIGHT_USERNAME (2 places, section 4)
--- with your own Snowsight login name.
+-- with the exact output of  select current_user();  keeping the double
+-- quotes. Trial accounts often create the first user in lower case
+-- (e.g. "kevinbillaunited"); unquoted, Snowflake would look for the
+-- upper-case name KEVINBILLAUNITED and fail with "does not exist".
 --
 -- What it creates (least privilege, two roles):
 --
@@ -114,8 +117,9 @@ grant role thelook_loader to user thelook_svc;
 grant role thelook_transformer to user thelook_svc;
 
 -- Your own user, for browsing in Snowsight.  <-- change the user name
-grant role thelook_loader to user YOUR_SNOWSIGHT_USERNAME;
-grant role thelook_transformer to user YOUR_SNOWSIGHT_USERNAME;
+-- Exact (case-sensitive) output of select current_user(), in double quotes.
+grant role thelook_loader to user "YOUR_SNOWSIGHT_USERNAME";
+grant role thelook_transformer to user "YOUR_SNOWSIGHT_USERNAME";
 
 -- ---------------------------------------------------------------------
 -- 5. Check

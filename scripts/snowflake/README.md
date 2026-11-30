@@ -51,12 +51,13 @@ It asks for the same passphrase once more.
 
 ### 2. Create the Snowflake objects (Snowsight)
 
-1. Sign in to Snowsight. Bottom-left menu → your name → **Account** → **View
-   account details**: copy the **Account identifier** (`ORGNAME-ACCOUNTNAME`)
-   and note your **login name**.
+1. Sign in to Snowsight. The URL `app.snowflake.com/<org>/<account>/` gives
+   the **account identifier** `ORG-ACCOUNT` (also under your name → **Account**
+   → **View account details**). Run `select current_user();` in a worksheet
+   for your exact **user name**: it can differ in case from the login name.
 2. **Projects → Workspaces** (or **Worksheets**) → **+ SQL File / SQL Worksheet**.
-3. Paste `setup.sql`, replace `YOUR_SNOWSIGHT_USERNAME` (2 places), and **Run
-   All** (Cmd+Shift+Enter). The last three `SHOW GRANTS` results list what
+3. Paste `setup.sql`, replace `YOUR_SNOWSIGHT_USERNAME` (2 places, inside the
+   double quotes) with that exact user name, and **Run All** (Cmd+Shift+Enter). The last three `SHOW GRANTS` results list what
    each role and the service user received.
 4. In Terminal, copy the public key as one line:
    ```bash
