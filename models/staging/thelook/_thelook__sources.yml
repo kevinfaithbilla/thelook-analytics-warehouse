@@ -6,9 +6,26 @@ sources:
       theLook eCommerce: a **synthetic** online clothing store published by
       Google as a BigQuery public dataset. Customers, orders, products and
       web events are generated, not real, and new rows keep being added.
-      Read only; nothing is copied until the staging layer is queried.
-    database: bigquery-public-data
-    schema: thelook_ecommerce
+
+      Where the source lives depends on the target:
+
+      * BigQuery (default): the live public dataset
+        `bigquery-public-data.thelook_ecommerce`, read in place.
+      * BigQuery with `--vars '{thelook_source: snapshot}'`: a frozen copy in
+        your own project (`<project>.thelook_raw`), made by
+        `scripts/snowflake/load_raw.py`.
+      * Snowflake: `<database>.RAW`, loaded from that same frozen copy.
+
+      Building both warehouses from the same snapshot is what makes their
+      results directly comparable.
+    # Target-aware location (see description).
+    database: >-
+      {{ target.database if (target.type != 'bigquery' or var('thelook_source') == 'snapshot')
+         else 'bigquery-public-data' }}
+    schema: >-
+      {{ var('snowflake_raw_schema') if target.type != 'bigquery'
+         else (var('bigquery_snapshot_dataset') if var('thelook_source') == 'snapshot'
+               else 'thelook_ecommerce') }}
     config:
       freshness:
         # Google regenerates this data on its own schedule. Staleness is a

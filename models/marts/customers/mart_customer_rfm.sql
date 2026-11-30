@@ -32,7 +32,11 @@ base as (
     select
         history.customer_id,
         as_of.as_of_date,
-        date_diff(as_of.as_of_date, date(history.last_order_at), day) as recency_days,
+        {{ dbt.datediff(
+            'cast(history.last_order_at as date)',
+            'as_of.as_of_date',
+            'day'
+        ) }} as recency_days,
         history.order_count as frequency,
         history.lifetime_net_revenue as monetary
     from history
@@ -67,6 +71,10 @@ select
     r_score,
     f_score,
     m_score,
-    concat(cast(r_score as string), cast(f_score as string), cast(m_score as string)) as rfm_code,
+    concat(
+        cast(r_score as {{ dbt.type_string() }}),
+        cast(f_score as {{ dbt.type_string() }}),
+        cast(m_score as {{ dbt.type_string() }})
+    ) as rfm_code,
     {{ rfm_segment('r_score', 'f_score') }} as rfm_segment
 from scored

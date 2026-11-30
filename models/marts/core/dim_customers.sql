@@ -1,4 +1,4 @@
-{{ config(cluster_by=['country', 'acquisition_channel']) }}
+{{ config(cluster_by=cluster_keys(['country', 'acquisition_channel'])) }}
 
 /*
   Customer dimension (SCD type 1: current attributes only).
@@ -44,9 +44,9 @@ select
     customers.latitude,
     customers.longitude,
     customers.acquisition_channel,
-    date(customers.signed_up_at) as signup_date,
-    date(history.first_order_at) as first_order_date,
-    date(history.last_order_at) as last_order_date,
+    cast(customers.signed_up_at as date) as signup_date,
+    cast(history.first_order_at as date) as first_order_date,
+    cast(history.last_order_at as date) as last_order_date,
     history.cohort_month,
     coalesce(history.order_count, 0) as lifetime_order_count,
     history.customer_id is not null as is_purchaser

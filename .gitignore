@@ -16,6 +16,11 @@ profiles/.user.yml
 *service_account*.json
 credentials*.json
 keys/
+# Snowflake key-pair files (keep them in ~/.snowflake/keys/, never here)
+*.p8
+*.pem
+*.key
+*rsa_key*
 .env
 .env.*
 !.env.example
@@ -28,3 +33,5 @@ __pycache__/
 
 # Build outputs
 site/
+# Parquet extracts made by scripts/snowflake/load_raw.py
+data/

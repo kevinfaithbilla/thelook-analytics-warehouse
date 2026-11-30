@@ -5,7 +5,7 @@
 with items as (
 
     select
-        date_trunc(order_date_key, month) as order_month,
+        {{ month_start('order_date_key') }} as order_month,
         product_key,
         order_id,
         is_cancelled,
@@ -34,9 +34,9 @@ monthly as (
         items.order_month,
         products.department,
         products.category,
-        countif(not items.is_cancelled) as units_sold,
-        countif(items.is_returned and not items.is_cancelled) as units_returned,
-        count(distinct if(not items.is_cancelled, items.order_id, null)) as order_count,
+        {{ count_if('not items.is_cancelled') }} as units_sold,
+        {{ count_if('items.is_returned and not items.is_cancelled') }} as units_returned,
+        count(distinct case when not items.is_cancelled then items.order_id end) as order_count,
         sum(items.gross_sale_amount) as gross_revenue,
         sum(items.net_sale_amount) as net_revenue,
         sum(items.net_cost_amount) as net_cost,
@@ -50,7 +50,7 @@ monthly as (
 
 select
     *,
-    format_date('%Y-%m', order_month) as year_month,
-    round(safe_divide(net_margin, net_revenue), 4) as net_margin_pct,
-    round(safe_divide(units_returned, units_sold), 4) as return_rate
+    {{ year_month('order_month') }} as year_month,
+    round({{ dbt_utils.safe_divide('net_margin', 'net_revenue') }}, 4) as net_margin_pct,
+    round({{ dbt_utils.safe_divide('units_returned', 'units_sold') }}, 4) as return_rate
 from monthly

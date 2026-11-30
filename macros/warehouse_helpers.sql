@@ -2,9 +2,13 @@
   Small helpers shared by several models.
 #}
 
-{# Money: round to cents and store as NUMERIC (exact decimal), never FLOAT. #}
+{#
+  Money: round to cents and store as an exact decimal, never FLOAT.
+  money_type() is NUMERIC on BigQuery and NUMBER(38,2) on Snowflake
+  (see macros/cross_db.sql for why plain NUMERIC is wrong on Snowflake).
+#}
 {% macro to_money(expression) -%}
-    cast(round({{ expression }}, 2) as numeric)
+    cast(round({{ expression }}, 2) as {{ money_type() }})
 {%- endmacro %}
 
 
@@ -34,8 +38,8 @@
 #}
 {% macro as_of_date() -%}
     {%- if var('as_of_date') -%}
-        date('{{ var("as_of_date") }}')
+        cast('{{ var("as_of_date") }}' as date)
     {%- else -%}
-        (select max(date(created_at)) from {{ ref('stg_thelook__orders') }})
+        (select max(cast(created_at as date)) from {{ ref('stg_thelook__orders') }})
     {%- endif -%}
 {%- endmacro %}

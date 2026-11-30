@@ -20,7 +20,7 @@ order_months as (
 
     select distinct
         customer_id,
-        date_trunc(date(created_at), month) as order_month
+        {{ month_start('cast(created_at as date)') }} as order_month
     from {{ ref('int_orders__summarized') }}
     where is_valid_order
 
@@ -28,7 +28,7 @@ order_months as (
 
 as_of as (
 
-    select date_trunc({{ as_of_date() }}, month) as as_of_month
+    select {{ month_start(as_of_date()) }} as as_of_month
 
 ),
 
@@ -46,7 +46,11 @@ activity as (
 
     select
         history.cohort_month,
-        date_diff(order_months.order_month, history.cohort_month, month) as months_since_first_order,
+        {{ dbt.datediff(
+            'history.cohort_month',
+            'order_months.order_month',
+            'month'
+        ) }} as months_since_first_order,
         count(distinct order_months.customer_id) as active_customers
     from order_months
     inner join history
@@ -55,30 +59,42 @@ activity as (
 
 ),
 
+-- Month offsets 0..599 (50 years), far more than theLook spans. A portable
+-- replacement for BigQuery's UNNEST(GENERATE_ARRAY(...)). generate_series
+-- builds numbers with POWER(), which is FLOAT64 on BigQuery, hence the cast.
+month_offsets as (
+
+    select cast(generated_number - 1 as {{ dbt.type_int() }}) as months_since_first_order
+    from ({{ dbt_utils.generate_series(upper_bound=600) }}) as series
+
+),
+
 grid as (
 
     select
         cohort_sizes.cohort_month,
         cohort_sizes.cohort_size,
-        months_since_first_order
+        month_offsets.months_since_first_order
     from cohort_sizes
     cross join as_of
-    cross join
-        unnest(
-            generate_array(0, date_diff(as_of.as_of_month, cohort_sizes.cohort_month, month))
-        ) as months_since_first_order
-    where cohort_sizes.cohort_month <= as_of.as_of_month
+    cross join month_offsets
+    where
+        cohort_sizes.cohort_month <= as_of.as_of_month
+        and month_offsets.months_since_first_order
+        <= {{ dbt.datediff('cohort_sizes.cohort_month', 'as_of.as_of_month', 'month') }}
 
 )
 
 select
     grid.cohort_month,
-    format_date('%Y-%m', grid.cohort_month) as cohort_label,
+    {{ year_month('grid.cohort_month') }} as cohort_label,
     grid.months_since_first_order,
-    date_add(grid.cohort_month, interval grid.months_since_first_order month) as activity_month,
+    {{ add_months('grid.months_since_first_order', 'grid.cohort_month') }} as activity_month,
     grid.cohort_size,
     coalesce(activity.active_customers, 0) as active_customers,
-    round(safe_divide(coalesce(activity.active_customers, 0), grid.cohort_size), 4) as retention_rate
+    round(
+        {{ dbt_utils.safe_divide('coalesce(activity.active_customers, 0)', 'grid.cohort_size') }}, 4
+    ) as retention_rate
 from grid
 left join activity
     on

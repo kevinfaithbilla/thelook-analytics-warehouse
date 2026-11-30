@@ -19,10 +19,10 @@ by_product as (
 
     select
         product_key,
-        countif(not is_cancelled) as units_sold,
-        countif(is_returned and not is_cancelled) as units_returned,
-        countif(is_cancelled) as units_cancelled,
-        count(distinct if(not is_cancelled, order_id, null)) as order_count,
+        {{ count_if('not is_cancelled') }} as units_sold,
+        {{ count_if('is_returned and not is_cancelled') }} as units_returned,
+        {{ count_if('is_cancelled') }} as units_cancelled,
+        count(distinct case when not is_cancelled then order_id end) as order_count,
         sum(gross_sale_amount) as gross_revenue,
         sum(net_sale_amount) as net_revenue,
         sum(net_cost_amount) as net_cost,
@@ -50,8 +50,8 @@ select
     by_product.net_revenue,
     by_product.net_cost,
     by_product.net_margin,
-    round(safe_divide(by_product.net_margin, by_product.net_revenue), 4) as net_margin_pct,
-    round(safe_divide(by_product.units_returned, by_product.units_sold), 4) as return_rate,
+    round({{ dbt_utils.safe_divide('by_product.net_margin', 'by_product.net_revenue') }}, 4) as net_margin_pct,
+    round({{ dbt_utils.safe_divide('by_product.units_returned', 'by_product.units_sold') }}, 4) as return_rate,
     by_product.first_sold_date,
     by_product.last_sold_date,
     rank() over (partition by products.category order by by_product.net_revenue desc) as revenue_rank_in_category

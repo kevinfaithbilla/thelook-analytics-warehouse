@@ -19,8 +19,8 @@ vars:
   # BILLING-ONLY FEATURES. Keep both false on the BigQuery sandbox.
   # ---------------------------------------------------------------------
   # true  -> fct_order_items and fct_web_events become incremental models
-  #          (BigQuery MERGE). The sandbox rejects all DML, so this only
-  #          works once billing is enabled on the project.
+  #          (MERGE). The BigQuery sandbox rejects all DML, so on BigQuery
+  #          this only works once billing is enabled. Snowflake allows it.
   use_incremental: false
 
   # true  -> large facts are partitioned by date. Sandbox datasets apply a
@@ -41,6 +41,17 @@ vars:
   # Rows of web events kept when use_incremental is true and the model runs
   # incrementally: how many days back to reprocess for late-arriving data.
   incremental_lookback_days: 3
+
+  # ---------------------------------------------------------------------
+  # Source location (see models/staging/thelook/_thelook__sources.yml)
+  # ---------------------------------------------------------------------
+  # BigQuery only: "public" reads the live public dataset (CI and prod);
+  # "snapshot" reads the frozen copy that was also loaded into Snowflake,
+  # so both warehouses build from identical rows.
+  thelook_source: public
+  bigquery_snapshot_dataset: thelook_raw
+  # Snowflake only: schema in the target database holding the raw tables.
+  snowflake_raw_schema: RAW
 
 models:
   thelook_warehouse:

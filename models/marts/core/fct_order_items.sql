@@ -5,7 +5,7 @@
         incremental_strategy='merge',
         on_schema_change='append_new_columns',
         partition_by=date_partition('order_date_key'),
-        cluster_by=['order_date_key', 'product_key', 'customer_key']
+        cluster_by=cluster_keys(['order_date_key', 'product_key', 'customer_key'])
     )
 }}
 
@@ -25,7 +25,7 @@ with items as (
 
     {% if is_incremental() %}
         where last_changed_at >= (
-            select timestamp_sub(max(last_changed_at), interval {{ var('incremental_lookback_days') }} day)
+            select {{ subtract_days('max(last_changed_at)', var('incremental_lookback_days')) }}
             from {{ this }}
         )
     {% endif %}
@@ -39,7 +39,7 @@ select
     {{ dbt_utils.generate_surrogate_key(['product_id']) }} as product_key,
     {{ dbt_utils.generate_surrogate_key(['distribution_center_id']) }} as distribution_center_key,
     inventory_item_id,
-    date(created_at) as order_date_key,
+    cast(created_at as date) as order_date_key,
     item_status,
 
     sale_price,

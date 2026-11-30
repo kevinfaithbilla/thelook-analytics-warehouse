@@ -10,7 +10,7 @@ with source as (
 )
 
 select
-    cast(id as int64) as distribution_center_id,
+    cast(id as {{ dbt.type_int() }}) as distribution_center_id,
     trim(name) as distribution_center_name,
     latitude,
     longitude

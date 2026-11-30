@@ -1,8 +1,14 @@
 # Committed on purpose: this file contains NO secrets.
-# Every value comes from an environment variable, and credentials come
-# either from your own Google login (dev) or from a key file whose PATH
-# is in GOOGLE_APPLICATION_CREDENTIALS (ci/prod). The key itself never
-# enters the repo. Use it with:  --profiles-dir profiles  (the Makefile does).
+# Every value comes from an environment variable. Credentials come from your
+# own Google login (BigQuery dev), a key file whose PATH is in
+# GOOGLE_APPLICATION_CREDENTIALS (BigQuery ci/prod), or a Snowflake private
+# key whose PATH is in SNOWFLAKE_PRIVATE_KEY_PATH. No key ever enters the repo.
+# Use it with:  --profiles-dir profiles  (the Makefile does).
+#
+# Targets:
+#   bigquery   local BigQuery build with your Google login   (alias: dev)
+#   snowflake  local or CI Snowflake build, key-pair auth
+#   ci, prod   BigQuery builds in GitHub Actions (service account)
 
 thelook_warehouse:
   target: dev
@@ -10,7 +16,7 @@ thelook_warehouse:
 
     # Local development with your own Google account:
     #   gcloud auth application-default login
-    dev:
+    bigquery: &bigquery
       type: bigquery
       method: oauth
       project: "{{ env_var('GCP_PROJECT_ID') }}"
@@ -21,6 +27,28 @@ thelook_warehouse:
       job_retries: 1
       priority: interactive
       maximum_bytes_billed: 10000000000  # 10 GB hard cap per query
+
+    # Original name of the local BigQuery target, kept so existing commands work.
+    dev: *bigquery
+
+    # Snowflake, key-pair (JWT) authentication as the THELOOK_SVC service user.
+    # The private key stays outside the repo; only its path is read here.
+    # Set up with scripts/snowflake/README.md.
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"        # orgname-accountname
+      user: "{{ env_var('SNOWFLAKE_USER', 'THELOOK_SVC') }}"
+      authenticator: snowflake_jwt
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'THELOOK_TRANSFORMER') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'THELOOK_WH') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'THELOOK') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'DBT_DEV') }}"
+      threads: 8
+      query_tag: thelook_dbt             # lets scripts/compare_targets.py find this build's queries
+      client_session_keep_alive: false
+      connect_retries: 2
 
     # Pull-request builds in GitHub Actions (service account).
     ci:
